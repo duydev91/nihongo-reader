@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: nihongo-reader
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: SERVER_ADDRESS
+        value: 0.0.0.0
