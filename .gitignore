@@ -4,4 +4,4 @@ build/
 .idea/
 firebase-service-account*.json
 .env
-
+/key/
