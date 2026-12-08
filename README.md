@@ -1,6 +1,6 @@
 # 日本語 Reader
 
-Ứng dụng đọc PDF, tra từ Nhật bằng Jisho, lưu thư viện, ôn flashcard và xuất Excel. Người dùng có thể đăng ký/đăng nhập để đồng bộ thư viện riêng lên Firebase Firestore.
+Ứng dụng đọc PDF, tra từ Nhật bằng Jisho, lưu thư viện, ôn flashcard và xuất Excel. Cần đăng ký/đăng nhập để lưu từ; mỗi tài khoản có thư viện riêng được đồng bộ lên Firebase Firestore.
 
 ## Yêu cầu
 - JDK 21 trở lên
@@ -31,7 +31,7 @@ File chạy được tạo tại `build\libs\nihongo-reader-1.0.0.jar`. Khởi �
 - `src/main/java/vn/nihongo/reader/FirebaseTokenFilter.java`: xác thực Firebase ID token qua Spring Security trước khi truy cập thư viện.
 - `build.gradle`: cấu hình Java 21 và Spring Boot.
 
-PDF vẫn chỉ nằm trên thiết bị người dùng. Thư viện vẫn giữ bản cục bộ để dùng offline; sau khi đăng nhập, dữ liệu được gộp và đồng bộ lên tài khoản Firebase.
+PDF vẫn chỉ nằm trên thiết bị người dùng. Thư viện chỉ hiển thị và lưu cho tài khoản đang đăng nhập; danh sách tải từ Firestore và bộ nhớ cục bộ được tách theo UID của từng tài khoản.
 
 
 PDF text selection coordinates are mapped from the embedded viewer iframe into the main window before positioning the lookup popup.
