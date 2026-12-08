@@ -13,7 +13,7 @@ html,body{height:100%;overflow:hidden}.top{flex:none}.layout{height:calc(100vh -
 </style>
 </head>
 <body>
-<header class="top"><div class="brand"><b>日本語</b> Reader<small>PDF · DICTIONARY · FLASHCARDS</small></div><nav class="tabs"><button class="tab active" data-view="reader">Đọc PDF</button><button class="tab" data-view="library">Thư viện <span id="count" class="count">0</span></button><button class="tab" data-view="flash">Flashcard</button></nav></header>
+<header class="top"><div class="brand"><b>日本語</b> Reader<small>PDF · DICTIONARY · FLASHCARDS</small></div><nav class="tabs"><button class="tab active" data-view="reader">Đọc PDF</button><button class="tab" data-view="library">Thư viện <span id="count" class="count">0</span></button><button class="tab" data-view="flash">Flashcard</button></nav><button class="btn" id="accountButton" type="button">Đăng nhập</button></header>
 <template id="pdfFrameTemplate">
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><style>
 *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#e9eeec;font:14px/1.4 "Segoe UI",sans-serif}#scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-behavior:auto;padding:22px 12px}#pages{display:flex;flex-direction:column;align-items:center;gap:22px}.page{position:relative;flex:none;background:white;box-shadow:0 5px 24px #293f451b;margin:0 auto}.page canvas{display:block;width:100%;height:100%}.textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;text-align:initial;user-select:text;-webkit-text-size-adjust:none;text-size-adjust:none;transform-origin:0 0}.textLayer span,.textLayer br{position:absolute;color:transparent;white-space:pre;cursor:text;transform-origin:0 0}.textLayer ::selection{background:#47b2a25e}
@@ -49,12 +49,18 @@ addEventListener('message',e=>{const m=e.data||{};if(m.type==='open'){if(!window
 <section class="card panel view" id="libraryView" style="grid-column:1/-1"><div class="libraryTop"><div><h2>Thư viện từ vựng</h2><div class="eyebrow">Xem, tìm kiếm, chỉnh sửa và xuất bảng tính Excel</div></div><div class="row" style="max-width:430px"><input id="libSearch" placeholder="Tìm từ / nghĩa"><button class="btn primary" id="export">⇩ Xuất Excel</button></div></div><div class="list" id="libraryList" style="max-height:none"></div><div class="message" id="emptyLib">Chưa có từ nào. Chọn một từ trong tài liệu và lưu lại nhé.</div></section>
 <section class="card panel view" id="flashView" style="grid-column:1/-1"><div class="flashTop"><div><h2>Flashcard ôn tập</h2><div class="eyebrow" id="flashProgress">Từ vựng trong thư viện</div></div><div class="row" style="max-width:360px"><button class="btn" id="shuffle">Xáo trộn</button><button class="btn" id="flip">Lật thẻ</button></div></div><div class="flashcard" id="flashcard"><div><div class="jp" id="flashFront">Thêm từ để bắt đầu</div><div class="hint" id="flashBack"></div></div></div><div class="rating"><button class="btn" id="again">Ôn lại</button><button class="btn primary" id="known">Đã nhớ · tiếp tục</button></div></section>
 </main><div id="selectionPopup" class="popup hidden"><button class="p-close" id="closePopup">×</button><div class="p-kanji" id="pKanji"></div><div class="p-yomi" id="pYomi"></div><div class="p-imi" id="pImi"></div><button id="pSave">☆ Lưu từ</button></div><div id="toast" class="toast hidden"></div>
+<div id="authModal" class="hidden" style="position:fixed;inset:0;background:#102b2770;z-index:30;display:grid;place-items:center;padding:18px"><section class="card panel" style="width:min(420px,100%);box-shadow:0 18px 60px #102b2750"><div class="panelhead"><div><h2 id="authTitle">Đăng nhập</h2><div class="eyebrow">Đồng bộ thư viện từ vựng trên các thiết bị</div></div><button class="btn" id="closeAuth" type="button">×</button></div><div id="authFormArea"><div class="field"><label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" required></div><div class="field"><label for="authPassword">Mật khẩu</label><input id="authPassword" type="password" autocomplete="current-password" minlength="6" required></div><button class="btn primary" id="authSubmit" type="button" style="width:100%">Đăng nhập</button><button class="btn ghost" id="authToggle" type="button" style="width:100%;margin-top:8px">Chưa có tài khoản? Đăng ký</button></div><div id="signedArea" class="hidden"><p id="signedEmail"></p><button class="btn" id="signout" type="button">Đăng xuất</button></div><div class="message" id="authNotice" style="margin-top:10px"></div></section></div>
 <script>
 (() => {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const KEY='nihongo-reader-v1';history.scrollRestoration='manual';let words=JSON.parse(localStorage.getItem(KEY)||'[]'),current=null,pdf=null,page=1,scale=1.08,flashIndex=0,flipped=false,docName='',popupPoint=null,savedSelectionRange=null,pageObserver=null,renderedPages=new WeakSet(),lookupSeq=0;
+const KEY='nihongo-reader-v1';history.scrollRestoration='manual';let words=JSON.parse(localStorage.getItem(KEY)||'[]'),current=null,pdf=null,page=1,scale=1.08,flashIndex=0,flipped=false,docName='',popupPoint=null,savedSelectionRange=null,pageObserver=null,renderedPages=new WeakSet(),lookupSeq=0,syncTimer=null,syncing=false;
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-function persist(){localStorage.setItem(KEY,JSON.stringify(words));render();}
+function persist(sync=true){localStorage.setItem(KEY,JSON.stringify(words));render();if(sync)scheduleCloudSync();}
+function scheduleCloudSync(){if(!window.nihongoAuth?.currentUser)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncToCloud().catch(()=>toast('Chưa đồng bộ được. Kiểm tra kết nối rồi thử lại.')),500)}
+async function syncToCloud(){if(!window.nihongoAuth?.currentUser||syncing)return;syncing=true;try{const token=await window.nihongoAuth.getToken();const response=await fetch('/api/library',{method:'PUT',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(words)});if(!response.ok)throw new Error('HTTP '+response.status)}finally{syncing=false}}
+async function loadCloudLibrary(){if(!window.nihongoAuth?.currentUser)return;clearTimeout(syncTimer);try{const token=await window.nihongoAuth.getToken();const response=await fetch('/api/library',{headers:{'Authorization':'Bearer '+token}});if(!response.ok)throw new Error('HTTP '+response.status);const cloud=await response.json(),merged=new Map();for(const w of [...cloud,...words]){const key=w.id||`${w.kanji||''}|${w.yomikata||''}`;merged.set(key,w)}words=[...merged.values()];persist(false);await syncToCloud();toast('Thư viện đã đồng bộ với tài khoản.')}catch(err){toast(err.message.includes('503')?'Máy chủ chưa cấu hình Firebase.':'Không tải được thư viện đám mây.');}}
+$('#accountButton').onclick=()=>$('#authModal').classList.remove('hidden');$('#closeAuth').onclick=()=>$('#authModal').classList.add('hidden');
+window.addEventListener('nihongo-auth-changed',e=>{const {user}=e.detail||{};$('#accountButton').textContent=user?(user.email||'Tài khoản'):'Đăng nhập';$('#authFormArea').classList.toggle('hidden',!!user);$('#signedArea').classList.toggle('hidden',!user);$('#signedEmail').textContent=user?.email||'';$('#authTitle').textContent=user?'Tài khoản':'Đăng nhập';if(user)loadCloudLibrary()});
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.remove('hidden');setTimeout(()=>e.classList.add('hidden'),2200)}
 function escape(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function render(){ $('#count').textContent=words.length;const mk=w=>`<article class="entry"><div><div class="jp">${escape(w.kanji)}</div><div class="yomi">${escape(w.yomikata)}</div></div><div class="actions"><button data-edit="${escape(w.id)}" title="Sửa từ">✎</button><button data-del="${escape(w.id)}" title="Xóa từ">×</button></div><div class="meaning">${escape(w.imi)}</div>${w.tsukaikata?`<div class="usage">${escape(w.tsukaikata)}</div>`:''}</article>`;
@@ -84,5 +90,33 @@ $('#export').onclick=()=>{if(!words.length){toast('Thư viện chưa có từ đ
 render();
 })();
 </script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+const notice=document.getElementById('authNotice'),submit=document.getElementById('authSubmit'),toggle=document.getElementById('authToggle');
+let mode='login',auth=null;
+function message(text){notice.textContent=text}
+function announce(user){window.nihongoAuth={currentUser:user,getToken:async()=>auth.currentUser.getIdToken()};window.dispatchEvent(new CustomEvent('nihongo-auth-changed',{detail:{user}}))}
+try{
+ const config=await fetch('/api/auth/config').then(r=>r.json());
+ if(!config.configured){window.nihongoAuth={currentUser:null};message('Máy chủ chưa có cấu hình Firebase Web.');}
+ else{
+  const app=initializeApp(config),authClient=getAuth(app);auth=authClient;window.nihongoAuth={currentUser:null,getToken:async()=>auth.currentUser.getIdToken()};
+  await setPersistence(authClient,browserLocalPersistence);
+  onAuthStateChanged(authClient,user=>announce(user));
+ }
+}catch(error){window.nihongoAuth={currentUser:null};message('Không tải được Firebase Auth: '+error.message)}
+document.getElementById('authSubmit').addEventListener('click',async()=>{
+ if(!auth){message('Firebase chưa được cấu hình.');return}
+ const email=document.getElementById('authEmail').value.trim(),password=document.getElementById('authPassword').value;
+ if(!email||password.length<6){message('Nhập email hợp lệ và mật khẩu ít nhất 6 ký tự.');return}
+ submit.disabled=true;message(mode==='login'?'Đang đăng nhập…':'Đang tạo tài khoản…');
+ try{if(mode==='login')await signInWithEmailAndPassword(auth,email,password);else await createUserWithEmailAndPassword(auth,email,password);message('Đăng nhập thành công.');document.getElementById('authModal').classList.add('hidden')}
+ catch(error){const errors={'auth/invalid-credential':'Email hoặc mật khẩu chưa đúng.','auth/email-already-in-use':'Email này đã được đăng ký.','auth/weak-password':'Mật khẩu cần ít nhất 6 ký tự.','auth/invalid-email':'Email không hợp lệ.','auth/network-request-failed':'Không kết nối được Firebase.','auth/too-many-requests':'Thử lại sau ít phút.'};message(errors[error.code]||'Không thể đăng nhập: '+error.message)}finally{submit.disabled=false}
+});
+toggle.addEventListener('click',()=>{mode=mode==='login'?'signup':'login';document.getElementById('authTitle').textContent=mode==='login'?'Đăng nhập':'Đăng ký';submit.textContent=mode==='login'?'Đăng nhập':'Tạo tài khoản';document.getElementById('authPassword').autocomplete=mode==='login'?'current-password':'new-password';toggle.textContent=mode==='login'?'Chưa có tài khoản? Đăng ký':'Đã có tài khoản? Đăng nhập';message('')});
+document.getElementById('signout').addEventListener('click',async()=>{try{await signOut(auth);document.getElementById('authModal').classList.add('hidden');message('Đã đăng xuất. Từ vựng cục bộ vẫn còn trên thiết bị này.')}catch(error){message('Không đăng xuất được: '+error.message)}});
+</script>
 </body></html>
+
 

@@ -15,7 +15,10 @@ repositories { mavenCentral() }
 
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'com.google.firebase:firebase-admin:9.12.0'
 }
 
 tasks.named('test') { enabled = false }
+
 
