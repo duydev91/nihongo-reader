@@ -54,15 +54,16 @@ addEventListener('message',e=>{const m=e.data||{};if(m.type==='open'){if(!window
 <script>
 (() => {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const KEY='nihongo-reader-v1';history.scrollRestoration='manual';let words=[],activeUid=null,libraryReady=false,current=null,pdf=null,page=1,scale=1.08,flashIndex=0,flipped=false,docName='',popupPoint=null,savedSelectionRange=null,pageObserver=null,renderedPages=new WeakSet(),lookupSeq=0,syncTimer=null,syncing=false;
+const KEY='nihongo-reader-v1';history.scrollRestoration='manual';let words=[],activeUid=null,libraryReady=false,current=null,pdf=null,page=1,scale=1.08,flashIndex=0,flipped=false,docName='',popupPoint=null,savedSelectionRange=null,pageObserver=null,renderedPages=new WeakSet(),lookupSeq=0,syncTimer=null,syncing=false,libraryLoadSeq=0;
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 function accountKey(uid=activeUid){return uid?`${KEY}:${uid}`:null}
 function persist(sync=true){if(!activeUid||!libraryReady){render();return}localStorage.setItem(accountKey(),JSON.stringify(words));render();if(sync)scheduleCloudSync();}
 function scheduleCloudSync(){if(!window.nihongoAuth?.currentUser)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncToCloud().catch(()=>toast('Chưa đồng bộ được. Kiểm tra kết nối rồi thử lại.')),500)}
 async function syncToCloud(){const user=window.nihongoAuth?.currentUser;if(!user||user.uid!==activeUid||!libraryReady||syncing)return;syncing=true;try{const token=await window.nihongoAuth.getToken();const response=await fetch('/api/library',{method:'PUT',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(words)});if(!response.ok)throw new Error('HTTP '+response.status)}finally{syncing=false}}
-async function loadCloudLibrary(user=window.nihongoAuth?.currentUser){if(!user)return;clearTimeout(syncTimer);try{const token=await window.nihongoAuth.getToken();const response=await fetch('/api/library',{headers:{'Authorization':'Bearer '+token}});if(!response.ok)throw new Error('HTTP '+response.status);const cloud=await response.json();if(activeUid!==user.uid||window.nihongoAuth?.currentUser?.uid!==user.uid)return;words=cloud;libraryReady=true;localStorage.setItem(accountKey(user.uid),JSON.stringify(words));render();toast(words.length?'Thư viện của tài khoản đã được tải.':'Tài khoản chưa có từ đã lưu.')}catch(err){if(activeUid===user.uid){libraryReady=false;toast(err.message.includes('503')?'Máy chủ chưa cấu hình Firebase.':'Không tải được thư viện đám mây.');}}}
+async function loadCloudLibrary(user=window.nihongoAuth?.currentUser){if(!user)return;const seq=++libraryLoadSeq;clearTimeout(syncTimer);try{const token=await user.getIdToken();const response=await fetch('/api/library',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const cloud=await response.json();if(seq!==libraryLoadSeq||activeUid!==user.uid||window.nihongoAuth?.currentUser?.uid!==user.uid)return;words=Array.isArray(cloud)?cloud:[];libraryReady=true;localStorage.setItem(accountKey(user.uid),JSON.stringify(words));render();toast(words.length?'Thư viện của tài khoản đã được tải.':'Tài khoản chưa có từ đã lưu.')}catch(err){if(seq===libraryLoadSeq&&activeUid===user.uid){libraryReady=true;render();toast(err.message.includes('503')?'Máy chủ chưa cấu hình Firebase.':'Không tải được thư viện đám mây; đang hiển thị dữ liệu đã lưu trên thiết bị.');}}}
 $('#accountButton').onclick=()=>$('#authModal').classList.remove('hidden');$('#closeAuth').onclick=()=>$('#authModal').classList.add('hidden');
-window.addEventListener('nihongo-auth-changed',e=>{const {user}=e.detail||{};clearTimeout(syncTimer);activeUid=user?.uid||null;libraryReady=false;words=[];$('#accountButton').textContent=user?(user.email||'Tài khoản'):'Đăng nhập';$('#authFormArea').classList.toggle('hidden',!!user);$('#signedArea').classList.toggle('hidden',!user);$('#signedEmail').textContent=user?.email||'';$('#authTitle').textContent=user?'Tài khoản':'Đăng nhập';render();if(user)loadCloudLibrary(user)});
+window.addEventListener('nihongo-auth-changed',e=>{const {user}=e.detail||{};clearTimeout(syncTimer);libraryLoadSeq++;activeUid=user?.uid||null;libraryReady=false;if(user){try{const cached=JSON.parse(localStorage.getItem(accountKey(user.uid))||'[]');words=Array.isArray(cached)?cached:[]}catch{words=[]}}else words=[];$('#accountButton').textContent=user?(user.email||'Tài khoản'):'Đăng nhập';$('#authFormArea').classList.toggle('hidden',!!user);$('#signedArea').classList.toggle('hidden',!user);$('#signedEmail').textContent=user?.email||'';$('#authTitle').textContent=user?'Tài khoản':'Đăng nhập';render();if(user)loadCloudLibrary(user)});
+window.addEventListener('pageshow',()=>{const user=window.nihongoAuth?.currentUser;if(user&&user.uid===activeUid)loadCloudLibrary(user)});
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.remove('hidden');setTimeout(()=>e.classList.add('hidden'),2200)}
 function escape(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function cleanUsage(value){return String(value||'').split(/\r?\n/).map(line=>line.replace(/\s*Tatoeba\b.*$/i,'').trim()).filter(line=>line&&!/^https?:\/\/(?:www\.)?tatoeba\.org/i.test(line)).join('\n').trim()}
@@ -97,15 +98,17 @@ render();
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 const notice=document.getElementById('authNotice'),submit=document.getElementById('authSubmit'),toggle=document.getElementById('authToggle');
-let mode='login',auth=null;
+let mode='login',auth=null,lastAnnouncedUid=Symbol('initial-auth-state');
 function message(text){notice.textContent=text}
-function announce(user){window.nihongoAuth={currentUser:user,getToken:async()=>auth.currentUser.getIdToken()};window.dispatchEvent(new CustomEvent('nihongo-auth-changed',{detail:{user}}))}
+function announce(user){const uid=user?.uid||null;if(uid===lastAnnouncedUid)return;lastAnnouncedUid=uid;window.nihongoAuth={currentUser:user,getToken:async()=>auth.currentUser.getIdToken()};window.dispatchEvent(new CustomEvent('nihongo-auth-changed',{detail:{user}}))}
 try{
  const config=await fetch('/api/auth/config').then(r=>r.json());
  if(!config.configured){window.nihongoAuth={currentUser:null};message('Máy chủ chưa có cấu hình Firebase Web.');}
  else{
   const app=initializeApp(config),authClient=getAuth(app);auth=authClient;window.nihongoAuth={currentUser:null,getToken:async()=>auth.currentUser.getIdToken()};
   await setPersistence(authClient,browserLocalPersistence);
+  await authClient.authStateReady();
+  announce(authClient.currentUser);
   onAuthStateChanged(authClient,user=>announce(user));
  }
 }catch(error){window.nihongoAuth={currentUser:null};message('Không tải được Firebase Auth: '+error.message)}
